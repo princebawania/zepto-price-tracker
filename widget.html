@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0d0f14">
+<title>Zepto Prices</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛒</text></svg>">
+<style>
+  :root{--bg:#0d0f14;--card:#151a23;--ink:#eef1f7;--dim:#8b93a5;--green:#2ee584;--red:#ff5d55;--chip:#222a38}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#1a2233 0%,var(--bg) 55%);color:var(--ink);
+       font-family:-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100vh;padding:18px 14px 40px}
+  header{display:flex;justify-content:space-between;align-items:baseline;margin:6px 2px 16px}
+  h1{font-size:17px;margin:0;letter-spacing:.3px}
+  #upd{font-size:12px;color:var(--dim)}
+  .card{background:var(--card);border:1px solid #232b3a;border-radius:20px;padding:18px 18px 14px;margin-bottom:14px;
+        box-shadow:0 8px 24px rgba(0,0,0,.35)}
+  .card.deal{border-color:var(--green);box-shadow:0 0 0 1.5px var(--green),0 8px 24px rgba(46,229,132,.15)}
+  .iname{font-size:13px;color:var(--dim);margin-bottom:8px}
+  .row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+  .big{font-size:44px;font-weight:800;line-height:1}
+  .big.green{color:var(--green)}
+  .arrow{font-size:14px;font-weight:600;padding-bottom:6px}
+  .up{color:var(--red)}.down{color:var(--green)}
+  .chips{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
+  .chip{background:var(--chip);border-radius:99px;font-size:12px;padding:5px 12px;color:var(--ink)}
+  .chip.hot{background:var(--green);color:#06180d;font-weight:700}
+  .banner{margin-top:12px;background:var(--green);color:#06180d;font-weight:800;text-align:center;
+          border-radius:12px;padding:10px;font-size:15px;animation:pulse 1.6s infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.75}}
+  .oosb{margin-top:12px;background:#3a2326;color:#ff9d98;font-weight:700;text-align:center;border-radius:12px;padding:9px;font-size:13px}
+  canvas{width:100%;height:64px;margin-top:14px}
+  .meta{font-size:11.5px;color:var(--dim);margin-top:10px;display:flex;justify-content:space-between}
+  #err{color:var(--red);font-size:13px;text-align:center;margin-top:30px;display:none}
+</style></head><body>
+<header><h1>🛒 Zepto Prices</h1><span id="upd">loading…</span></header>
+<div id="cards"></div>
+<div id="err">Couldn't load data — pull down to refresh or check connection.</div>
+<script>
+const RUP='₹';
+function spark(cv, pts){
+  const c=cv.getContext('2d'), W=cv.width=cv.offsetWidth*2, H=cv.height=128;
+  if(pts.length<2) return;
+  const vs=pts.map(p=>p.p), mn=Math.min(...vs), mx=Math.max(...vs), pad=10;
+  const X=i=>pad+(W-2*pad)*i/(pts.length-1);
+  const Y=v=>mx===mn?H/2:H-pad-(H-2*pad)*(v-mn)/(mx-mn);
+  c.lineWidth=3; c.strokeStyle='#5b8cff'; c.beginPath();
+  pts.forEach((p,i)=>{const x=X(i),y=Y(p.p); i?c.lineTo(x,y):c.moveTo(x,y);});
+  c.stroke();
+  const last=pts[pts.length-1];
+  c.fillStyle='#2ee584'; c.beginPath(); c.arc(X(pts.length-1),Y(last.p),5,0,7); c.fill();
+  c.font='20px sans-serif'; c.fillStyle='#8b93a5';
+  c.fillText(RUP+mn, pad, H-2); c.fillText(RUP+mx, pad, 18);
+}
+function cheapHint(pts){
+  const agg={};
+  pts.forEach(p=>{const h=new Date(p.t).getHours();(agg[h]=agg[h]||[]).push(p.p);});
+  const hs=Object.keys(agg); if(hs.length<3) return null;
+  let best=null;
+  hs.forEach(h=>{const a=agg[h].reduce((x,y)=>x+y,0)/agg[h].length; if(!best||a<best.a) best={h:+h,a};});
+  return 'usually cheapest around '+String(best.h).padStart(2,'0')+':00 ('+RUP+best.a.toFixed(0)+')';
+}
+async function load(){
+  try{
+    const bust='?t='+Date.now();
+    const [cur,hist]=await Promise.all([
+      fetch('https://gist.githubusercontent.com/princebawania/a8d7de4a05165f54b996d40ff174f546/raw/zepto.json'+bust).then(r=>r.json()),
+      fetch('https://gist.githubusercontent.com/princebawania/a8d7de4a05165f54b996d40ff174f546/raw/history.json'+bust).then(r=>r.json()).catch(()=>({}))
+    ]);
+    document.getElementById('upd').textContent='updated '+cur.updated;
+    const wrap=document.getElementById('cards'); wrap.innerHTML='';
+    for(const it of cur.items){
+      const pts=(hist[it.name]||[]).filter(p=>Date.now()-new Date(p.t)<7*864e5);
+      const prev=pts.length>1?pts[pts.length-2].p:null;
+      const card=document.createElement('div');
+      card.className='card'+(it.deal?' deal':'');
+      let arrow='';
+      if(prev!=null&&it.price!=null&&prev!==it.price){
+        const d=it.price-prev;
+        arrow='<span class="arrow '+(d>0?'up':'down')+'">'+(d>0?'▲':'▼')+' '+RUP+Math.abs(d)+'</span>';
+      }
+      const tiers=(it.tiers||'').split(';').filter(Boolean).map(s=>{
+        const[q,p]=s.split('@');
+        return '<span class="chip'+(p<=105?' hot':'')+'">'+q+' packs → '+RUP+p+' each</span>';
+      }).join('');
+      const hint=cheapHint(hist[it.name]||[]);
+      card.innerHTML=
+        '<div class="iname">'+it.name+'</div>'+
+        '<div class="row"><span class="big'+(it.deal?' green':'')+'">'+(it.price!=null?RUP+it.price:'—')+'</span>'+arrow+'</div>'+
+        (tiers?'<div class="chips">'+tiers+'</div>':'')+
+        (it.inStock===false?'<div class="oosb">OUT OF STOCK right now</div>':
+          (it.deal?'<div class="banner">🔥 BUY NOW — deal price live</div>':''))+
+        '<canvas></canvas>'+
+        '<div class="meta"><span>last 7 days</span><span>'+(hint||'')+'</span></div>';
+      wrap.appendChild(card);
+      spark(card.querySelector('canvas'), pts);
+    }
+    document.getElementById('err').style.display='none';
+  }catch(e){ document.getElementById('err').style.display='block'; }
+}
+load();
+setInterval(load, 5*60*1000);
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) load(); });
+</script></body></html>
